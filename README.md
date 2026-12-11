@@ -18,11 +18,12 @@ Create a Google **App Password** (Google Account → Security → 2-Step Verific
 Either type it in the app's sidebar (kept only in memory) or copy `.env.example` → `.env` and fill it in.
 
 ## Feature 1 – Single company (form)
-Company name, Google Maps link, industry type, rooftop area(s), satellite screenshot (+ optional email).
+Company name, Google Maps link, location, industry (Industrial by default), rooftop area plus an optional additional area, and tilt (south, north, east or west), satellite screenshot (+ optional email). North-facing area is counted at 50%. Auto-detected locations are shown for review before report generation.
 The app calculates capacity, generation, annual return, CO₂, trees, cost and payback, and builds the PDF.
 Then preview: **Report · All numbers · Site image & chart · Email draft**. The email draft is fully editable,
 with a live HTML preview, **Send test to myself**, and **Send to client** (needs a confirmation tick).
-The location name is auto-detected from the Maps link if you leave it blank (needs internet; optional).
+Enter a location name or provide a Maps link that can be used to detect one. A location is required;
+when only a location is entered, the report creates a Google Maps search link automatically.
 
 ## Feature 2 – Bulk (Excel + images)
 Upload the Excel + all satellite images (or one ZIP). Images match by Excel row number (`3.png` = row 3),
@@ -30,6 +31,8 @@ an `Image` column, or the company name. Then: generate all → preview each comp
 tick who to send → choose **Dry run / Test (to me) / LIVE** → results, run-summary Excel and ZIP download.
 LIVE needs you to type `SEND`. Companies already SENT are skipped on re-runs (`output/logs/send_log.csv`).
 A blank Excel template can be downloaded from the Bulk page.
+The new template uses one **Rooftop Area** and a **Tilt** value; existing workbooks with Area 1 / Area 2 / Area 3 remain supported.
+Each row must include a location; a Google Maps search link is generated if the Link cell is blank.
 
 ## Feature 3 – Report history
 Every newly generated single or bulk report is saved to **Report history**, including reports that have not
@@ -39,16 +42,24 @@ or permanently delete its history entry and PDF. History and sent status persist
 older history entries.
 
 ## Settings page
-Contact person/phone/email (PDF footer + email signature — **replace the placeholder phone `9988xyz` and email `contact@example.com`**),
+Contact person/phone/email for the PDF footer and email signature,
 subject template, tariff, and all calculation factors (same formulas as your Excel). Saved in `config.json`.
 
 ## Folder map
 ```
 app.py            the UI
 nle/calc.py       Excel reading, validation, formulas
-nle/pdf_report.py PDF + chart design (ported from the notebook)
+nle/pdf_report.py PDF layout + per-company chart (optional QR image: assets/qr.png)
 nle/emailer.py    email draft, Gmail sender, send log
 nle/pipeline.py   PDF/ZIP helpers      nle/geo.py  Maps link -> location
 assets/logo.png   brand logo           sample_data/  your Excel
 output/           pdf/, charts/, email_previews/, logs/ (send log + report history database)
 ```
+
+## What changed in this version
+- **New report design** (green theme, circles). To include a QR code, add your own image as `assets/qr.png`.
+- **Personalised chart**: annual generation = capacity × 3.8 × 365; each month = annual × that month's share
+  (Jan 9.03 %, Feb 8.74 % … from your Excel). Edit the shares in Settings, or per company under *Advanced*.
+- **Maps button** (📍) next to the Google Maps link box opens Google Maps in a new tab.
+- App theme changed to green; header now shows only the logo and "Solar Report Studio".
+- Trees = annual kWh ÷ 60 (setting "kWh per tree"); cost = capacity × ₹32,000.

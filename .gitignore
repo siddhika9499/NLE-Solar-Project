@@ -5,3 +5,4 @@ output/
 config.json
 *.pyc
 sample_data/NLE_solar.xlsx
+sample_data/

@@ -1,5 +1,6 @@
 """Northern Light Energy - Solar Report Studio  (run:  streamlit run app.py)"""
 import base64, io, re, time, html as html_mod
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
@@ -24,24 +25,26 @@ ensure_dirs()
 st.markdown("""
 <style>
 .block-container {padding-top: 1.4rem; max-width: 1280px;}
-.nle-hero {background: linear-gradient(100deg,#12295B 0%,#0F4F82 55%,#2A7BBE 100%); color:#fff;
-  padding: 18px 26px; border-radius: 14px; display:flex; align-items:center; gap:18px; margin-bottom: 18px;}
-.nle-hero img {height: 62px;}
-.nle-hero h1 {font-size: 1.55rem; margin:0; color:#fff; padding:0; letter-spacing:.3px;}
-.nle-hero p {margin:2px 0 0 0; opacity:.85; font-size:.92rem;}
-div[data-testid="stMetric"] {background:#EEF5FC; border:1px solid #D2E2F3; padding:10px 14px; border-radius:12px;}
-div[data-testid="stMetricValue"] {color:#12295B;}
+.nle-hero {background: linear-gradient(100deg,#0B5D32 0%,#1B7A57 60%,#2BBE76 100%); color:#fff;
+  padding: 16px 26px; border-radius: 14px; display:flex; align-items:center; gap:18px; margin-bottom: 18px;}
+.nle-hero .logo {background:#fff; border-radius:10px; padding:6px 12px; display:flex; align-items:center;}
+.nle-hero img {height: 52px;}
+.nle-hero h1 {font-size: 1.7rem; margin:0; color:#fff; padding:0; letter-spacing:.3px;}
+div[data-testid="stMetric"] {background:#EAF6EF; border:1px solid #CBE8D7; padding:10px 14px; border-radius:12px;}
+div[data-testid="stMetricValue"] {color:#0B5D32;}
 .pill {display:inline-block; padding:2px 10px; border-radius:999px; font-size:.78rem; font-weight:600;}
 .pill.ok {background:#DFF3E3; color:#17612B;} .pill.warn {background:#FFF1D6; color:#8A5A00;}
 .pill.bad {background:#FBDDDD; color:#8E1B1B;}
 .stTabs [data-baseweb="tab"] {font-weight:600;}
+a.mapbtn {display:flex; align-items:center; justify-content:center; width:42px; height:42px; margin-top:1.72rem;
+  border-radius:10px; border:1px solid #1B7A57; background:#EAF6EF; font-size:1.3rem; text-decoration:none !important;}
+a.mapbtn:hover {background:#1B7A57;}
 </style>
 """, unsafe_allow_html=True)
 
 logo_b64 = base64.b64encode((ROOT / "assets" / "logo.png").read_bytes()).decode()
-st.markdown(f"""<div class="nle-hero"><img src="data:image/png;base64,{logo_b64}">
-<div><h1>Solar Report Studio</h1><p>Generate branded rooftop-solar PDF reports, preview them, and email them — one company or hundreds.</p></div></div>""",
-            unsafe_allow_html=True)
+st.markdown(f"""<div class="nle-hero"><div class="logo"><img src="data:image/png;base64,{logo_b64}"></div>
+<h1>Solar Report Studio</h1></div>""", unsafe_allow_html=True)
 
 # ------------------------------------------------------------------ state
 if "cfg" not in st.session_state:
@@ -171,38 +174,51 @@ def page_single():
     st.subheader("Create a report for one company")
     st.caption("Fill in the basics — capacity, generation, savings, CO₂, trees, cost and payback are calculated automatically.")
 
-    with st.form("single_form"):
-        c1, c2 = st.columns(2)
-        company = c1.text_input("Company name *", placeholder="e.g. Frontline Electronics")
-        link = c2.text_input("Google Maps link", placeholder="https://maps.app.goo.gl/…")
-        c3, c4 = st.columns(2)
-        industry = c3.selectbox("Industry type", INDUSTRY_TYPES, accept_new_options=True)
-        email_raw = c4.text_input("Client email(s)", placeholder="name@company.com (optional now, editable later)")
-        c5, c6, c7 = st.columns(3)
-        a1 = c5.number_input("Rooftop area 1 (sq ft) *", min_value=0.0, step=100.0, format="%.0f")
-        a2 = c6.number_input("Area 2 – north slope @50% (sq ft)", min_value=0.0, step=100.0, format="%.0f")
-        a3 = c7.number_input("Area 3 (sq ft)", min_value=0.0, step=100.0, format="%.0f")
-        c8, c9 = st.columns([1, 1])
-        shot = c8.file_uploader("Satellite view screenshot (with the red map pin)", type=["png", "jpg", "jpeg", "webp"])
-        with c9:
-            location = st.text_input("Location / area name", placeholder="Leave empty to auto-detect from the map link")
-            auto_geo = st.checkbox("Auto-detect location from map link (needs internet)", value=True)
-        with st.expander("⚙ Advanced – tariff, monthly profile, manual overrides"):
-            rate = st.number_input("Utility rate (₹/kWh)", min_value=0.0, value=float(cfg.default_rate), step=0.5)
-            st.markdown("**Monthly generation profile (kWh/day) – shown in the chart**")
-            prof = st.data_editor(pd.DataFrame({"Month": MONTHS, "kWh/day": list(cfg.monthly_profile)}),
-                                  hide_index=True, disabled=["Month"], width="stretch", height=250)
-            st.markdown("**Override calculated values** (leave 0 to auto-calculate)")
-            o = st.columns(4)
-            ov_cap = o[0].number_input("Capacity (kW)", min_value=0.0, step=10.0)
-            ov_gen = o[1].number_input("Annual generation (kWh)", min_value=0.0, step=1000.0)
-            ov_ret = o[2].number_input("Annual return (₹)", min_value=0.0, step=10000.0)
-            ov_cost = o[3].number_input("Cost (₹ crore)", min_value=0.0, step=0.1)
-        go = st.form_submit_button("⚡ Generate report", type="primary", width="stretch")
+    if "single_location_suggestion" in ss:
+        ss["single_location"] = ss.pop("single_location_suggestion")
+        ss["single_location_detected"] = True
+    c1, c2 = st.columns(2)
+    company = c1.text_input("Company name *", placeholder="e.g. Frontline Electronics")
+    with c2:
+        lk, mb = st.columns([12, 1.6], vertical_alignment="bottom")
+        link = lk.text_input("Google Maps link", placeholder="https://maps.app.goo.gl/…")
+        mb.markdown('<a class="mapbtn" href="https://www.google.com/maps" target="_blank" rel="noopener" '
+                    'title="Open Google Maps to copy a link">📍</a>', unsafe_allow_html=True)
+    location = st.text_input("Location / area name *", key="single_location",
+                             placeholder="Enter the site locality, or leave empty to try the map link")
+    if ss.pop("single_location_detected", False):
+        st.info("Please verify the detected location above, edit it if needed, then generate the report.")
+    c3, c4 = st.columns(2)
+    industry = c3.selectbox("Industry", INDUSTRY_TYPES, index=0, accept_new_options=True)
+    email_raw = c4.text_input("Client email(s)", placeholder="name@company.com (optional now, editable later)")
+    c5, c6, c7, c8 = st.columns(4)
+    a1 = c5.number_input("Rooftop area (sq ft) *", min_value=0.0, step=100.0, format="%.0f")
+    a2 = c6.number_input("Additional rooftop area (sq ft)", min_value=0.0, step=100.0, format="%.0f",
+                         help="Optional. Added to the first rooftop area.")
+    tilt = c7.selectbox("Tilt", ["South", "North", "East", "West"])
+    total_area = (a1 + a2) * (0.5 if tilt == "North" else 1.0)
+    c8.metric("Total area (sq ft)", f"{total_area:,.0f}")
+    shot = st.file_uploader("Satellite view screenshot (with the red map pin)", type=["png", "jpg", "jpeg", "webp"])
+    auto_geo = st.checkbox("Try to auto-detect location from map link (needs internet)", value=True)
+    with st.expander("⚙ Advanced – tariff, monthly profile, manual overrides"):
+        rate = st.number_input("Utility rate (₹/kWh)", min_value=0.0, value=float(cfg.default_rate), step=0.5)
+        yld_run = st.number_input("Yield (kWh per kW per day)", min_value=0.1, value=float(cfg.yield_kwh_per_kw_day), step=0.1,
+                                  help="Annual generation = capacity × yield × 365")
+        st.markdown("**Monthly share of annual generation (%) – drives this company's chart**")
+        prof = st.data_editor(pd.DataFrame({"Month": MONTHS, "Share %": list(cfg.monthly_share_pct)}),
+                              hide_index=True, disabled=["Month"], width="stretch", height=250)
+        st.caption("Chart value for each month = annual generation × that month's %.")
+        st.markdown("**Override calculated values** (leave 0 to auto-calculate)")
+        o = st.columns(4)
+        ov_cap = o[0].number_input("Capacity (kW)", min_value=0.0, step=10.0)
+        ov_gen = o[1].number_input("Annual generation (kWh)", min_value=0.0, step=1000.0)
+        ov_ret = o[2].number_input("Annual return (₹)", min_value=0.0, step=10000.0)
+        ov_cost = o[3].number_input("Cost (₹ crore)", min_value=0.0, step=0.1)
+    go = st.button("⚡ Generate report", type="primary", width="stretch")
 
     if go:
         if not clean(company): st.error("Please enter the company name."); return
-        if a1 + a2 + a3 <= 0 and ov_cap <= 0: st.error("Enter at least one rooftop area (or override the capacity)."); return
+        if a1 + a2 <= 0 and ov_cap <= 0: st.error("Enter a rooftop area (or override the capacity)."); return
         notes, site_path = [], None
         if shot is not None:
             d = UPLOAD_DIR / "single"; d.mkdir(parents=True, exist_ok=True)
@@ -214,13 +230,21 @@ def page_single():
         if not loc and link and auto_geo:
             with st.spinner("Detecting location from the map link…"):
                 g = resolve_map_link(clean(link))
-            if g and g["locality"]: loc = g["locality"]; notes.append(f"Location auto-detected: {loc}")
-            else: notes.append("Could not auto-detect the location – you can type it in and regenerate.")
+            if g and g["locality"]:
+                ss.single_location_suggestion = g["locality"]
+                st.rerun()
+            else:
+                st.error("Could not reliably detect a location from that link. Enter the site locality manually.")
+                return
+        if not loc:
+            st.error("Enter a location, or provide a Google Maps link that can be used to detect one.")
+            return
         nan = float("nan")
         pv = dict(cap=ov_cap or nan, gen=ov_gen or nan, ret=ov_ret or nan, co2=nan, trees=nan, cost=ov_cost or nan, pb=nan)
-        rec, errs = make_record(company=clean(company), location=loc, type_=industry, link=link, area=[a1, a2, a3],
-                                rate=rate, months=list(prof["kWh/day"]), provided=pv, emails_raw=email_raw,
-                                site_image=site_path, cfg=cfg)
+        rec, errs = make_record(company=clean(company), location=loc, type_=industry, link=link, area=[a1 + a2],
+                                rate=rate, months=list(prof["Share %"]), provided=pv, emails_raw=email_raw,
+                                site_image=site_path, cfg=replace(cfg, yield_kwh_per_kw_day=float(yld_run)),
+                                tilt=tilt)
         if errs: st.error("; ".join(errs)); return
         with st.spinner("Building the PDF…"):
             try: pdf = build_pdf(rec, cfg)
@@ -256,13 +280,13 @@ def page_single():
         rt.caption("Tip: change an input and press **Generate report** again to refresh.")
     with t2:
         st.dataframe(metrics_table(rec), hide_index=True, width="stretch")
-        st.caption("Area → capacity = ROUNDUP(0.8 × total area ÷ 70). Other values follow the rules in ⚙️ Settings.")
+        st.caption("Capacity = ROUNDUP(0.8 × total area ÷ 70). Annual generation = capacity × 3.8 × 365; each month = annual × that month's share. Rules are in ⚙️ Settings.")
     with t3:
         a, b = st.columns(2)
         if rec["site_image"]: a.image(str(rec["site_image"]), caption="Uploaded satellite view", width="stretch")
         else: a.info("No satellite image uploaded.")
         chart = next(iter((ROOT / "output" / "charts").glob(f"chart_{slugify(rec['company'])}*.png")), None)
-        if chart: b.image(str(chart), caption="Monthly generation chart", width="stretch")
+        if chart: b.image(str(chart), caption="Monthly generation chart (kWh per month)", width="stretch")
     with t4:
         live = draft_editor("s", draft, rec)
         st.divider()
@@ -292,7 +316,7 @@ def page_bulk():
     with c1:
         xl = st.file_uploader("1 · Excel file (.xlsx)", type=["xlsx", "xlsm"])
         st.download_button("⬇ Download blank Excel template", excel_template_bytes(cfg), "NLE_template.xlsx",
-                           help="Same column headers your current sheet uses; Area 2 / Area 3 columns included.")
+                           help="Use one rooftop-area column and select the roof tilt.")
     with c2:
         imgs = st.file_uploader("2 · Satellite images (many) or one ZIP", type=["png", "jpg", "jpeg", "webp", "zip"],
                                 accept_multiple_files=True)
@@ -567,14 +591,13 @@ def page_log():
 def page_settings():
     st.subheader("Settings")
     with st.form("settings"):
-        st.markdown("**Brand & contact (PDF footer + email signature)**")
+        st.markdown("**Brand & email contact**")
         a, b_, c = st.columns(3)
         sender = a.text_input("Sender display name", cfg.sender_name)
         cname = b_.text_input("Contact person", cfg.contact_name)
         cphone = c.text_input("Contact phone", cfg.contact_phone)
         cemail = a.text_input("Contact email", cfg.contact_email)
-        qr = b_.text_input("QR target template", cfg.qr_target_template, help="Placeholders: {contact_email} {company}")
-        page = c.selectbox("PDF page size", ["A4", "TEMPLATE"], index=0 if cfg.page_size == "A4" else 1)
+        c.caption("Optional PDF QR code: add your image as `assets/qr.png`.")
         subj = st.text_input("Email subject template", cfg.email_subject_template, help="{company} {capacity} {location}")
         st.markdown("**Calculation rules** (same as your Excel formulas)")
         d = st.columns(6)
@@ -583,18 +606,18 @@ def page_settings():
         sqft = d[2].number_input("sq ft per kW", value=float(cfg.sqft_per_kw))
         yld = d[3].number_input("kWh/kW/day", value=float(cfg.yield_kwh_per_kw_day))
         co2 = d[4].number_input("CO₂ kg/kWh", value=float(cfg.co2_kg_per_kwh))
-        trees = d[5].number_input("Trees per kWh", value=float(cfg.trees_per_kwh), format="%.4f")
+        trees = d[5].number_input("kWh per tree", value=float(cfg.kwh_per_tree))
         cost = st.number_input("Cost per kW (₹)", value=float(cfg.cost_per_kw_inr), step=1000.0)
-        st.markdown("**Default monthly profile (kWh/day)**")
-        prof = st.data_editor(pd.DataFrame({"Month": MONTHS, "kWh/day": list(cfg.monthly_profile)}), hide_index=True,
+        st.markdown("**Default monthly share of annual generation (%)** – used for every company's chart")
+        prof = st.data_editor(pd.DataFrame({"Month": MONTHS, "Share %": list(cfg.monthly_share_pct)}), hide_index=True,
                               disabled=["Month"], height=250)
         if st.form_submit_button("💾 Save settings", type="primary"):
             new = Settings(**{**cfg.__dict__, "sender_name": sender, "contact_name": cname, "contact_phone": cphone,
-                              "contact_email": cemail, "qr_target_template": qr, "page_size": page,
+                              "contact_email": cemail,
                               "email_subject_template": subj, "default_rate": rate, "usable_area_factor": uaf,
                               "sqft_per_kw": sqft, "yield_kwh_per_kw_day": yld, "co2_kg_per_kwh": co2,
-                              "trees_per_kwh": trees, "cost_per_kw_inr": cost,
-                              "monthly_profile": tuple(float(x) for x in prof["kWh/day"])})
+                              "kwh_per_tree": trees, "cost_per_kw_inr": cost,
+                              "monthly_share_pct": tuple(float(x) for x in prof["Share %"])})
             save_settings(new); ss.cfg = new
             st.success("Saved to config.json"); st.rerun()
 
